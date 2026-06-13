@@ -9,14 +9,12 @@
 void app_main(void)
 {
     // Initialize UART
-    int count = 0;
     UART_Init();
     DS18B20_Init();
     I2C_Init();
-    I2C_Scanner();
+    I2C_Scanner(); // Scan first to find the address
+    SSD1306_Init();
     printf("Init Success");
-    SSD1306_Test();
-    printf("Display success");
 
     // Create UART task
     xTaskCreate(
@@ -45,5 +43,15 @@ void app_main(void)
         5,
         NULL
         );
+
+    xTaskCreate(
+        displayTemp,
+        "displayTemp",
+        2048,
+        NULL,
+        5,
+        NULL
+    );
+
     printf("Task Created\n");
 }

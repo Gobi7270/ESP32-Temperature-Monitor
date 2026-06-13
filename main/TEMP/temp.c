@@ -60,11 +60,22 @@ void readTemp(void *param)
 
         vTaskDelay(1000 / portTICK_PERIOD_MS);
 
-        ESP_ERROR_CHECK(
-            ds18b20_get_temperature(ds18b20, &temperature));
-
+        ESP_ERROR_CHECK(ds18b20_get_temperature(ds18b20, &temperature));
+        
+        setTemp(temperature);
         printf("Temperature: %.2f C\n", temperature);
+        printf("readTemp: %d\n",uxTaskGetStackHighWaterMark(NULL));
 
         vTaskDelay(pdMS_TO_TICKS(1000));
     }
+}
+
+float getTemp()
+{
+    return globTemperature;
+}
+
+void setTemp(float temp)
+{
+    globTemperature = temp;
 }

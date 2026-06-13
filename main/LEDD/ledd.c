@@ -1,4 +1,6 @@
 #include "ledd.h"
+#include "temp.h"
+#include <stdio.h>
 
 // I2C Port
 static const i2c_port_num_t i2c_port = I2C_NUM_0;
@@ -14,7 +16,7 @@ i2c_master_dev_handle_t dev_handle;
 i2c_master_bus_config_t i2c_config = {
     .i2c_port = i2c_port,
     .sda_io_num = GPIO_NUM_26,
-    .scl_io_num = GPIO_NUM_33,
+    .scl_io_num = GPIO_NUM_27,
     .clk_source = I2C_CLK_SRC_DEFAULT,
     .glitch_ignore_cnt = 7,
     .flags.enable_internal_pullup = true,
@@ -50,6 +52,50 @@ void I2C_Init(void)
     printf("I2C Initialized\n");
 }
 
+const uint8_t Font5x7[][5] =
+{
+    // 0
+    {0x7E,0x81,0x81,0x81,0x7E},
+
+    // 1
+    {0x00,0x82,0xFF,0x80,0x00},
+
+    // 2
+    {0xE2,0x91,0x91,0x91,0x8E},
+
+    // 3
+    {0x42,0x81,0x89,0x89,0x76},
+
+    // 4
+    {0x1C,0x12,0x11,0xFF,0x10},
+
+    // 5
+    {0x4F,0x89,0x89,0x89,0x71},
+
+    // 6
+    {0x7E,0x89,0x89,0x89,0x72},
+
+    // 7
+    {0x01,0x01,0xF1,0x09,0x07},
+
+    // 8
+    {0x76,0x89,0x89,0x89,0x76},
+
+    // 9
+    {0x4E,0x91,0x91,0x91,0x7E},
+
+    // .
+    {0x00,0x80,0x80,0x00,0x00},
+
+    // C
+    {0x7E,0x81,0x81,0x81,0x42},
+
+    // :
+    {0x00,0x66,0x66,0x00,0x00},
+
+    // Space
+    {0x00,0x00,0x00,0x00,0x00}
+};
 
 
 // I2C Scanner
@@ -119,20 +165,25 @@ void SSD1306_ClearScreen(void)
     SSD1306_SendCommand(0x00);
     SSD1306_SendCommand(0x07);
 
-    // Clear all RAM
-    for(int i = 0; i < (128 * 8); i++)
-    {
-        SSD1306_SendData(0x00);
+    // Optimized Clear: Send 128 bytes of 0x00 per page (8 pages total)
+    uint8_t clear_data[129]; 
+    clear_data[0] = 0x40; // Control byte for data stream
+    memset(&clear_data[1], 0, 128); // Fill buffer with black pixels (0x00)
+
+    for (int i = 0; i < 8; i++) {
+        ESP_ERROR_CHECK(i2c_master_transmit(dev_handle, clear_data, 129, -1));
     }
 }
 
-
-
-// OLED Init + Display GOBI
-void SSD1306_Test(void)
+// OLED Hardware Initialization
+void SSD1306_Init(void)
 {
     // Display OFF
     SSD1306_SendCommand(0xAE);
+
+    // Set Memory Addressing Mode
+    SSD1306_SendCommand(0x20);
+    SSD1306_SendCommand(0x00); // Horizontal Addressing Mode
 
     // Enable Charge Pump
     SSD1306_SendCommand(0x8D);
@@ -144,95 +195,99 @@ void SSD1306_Test(void)
     // Display ON
     SSD1306_SendCommand(0xAF);
 
-
-    // Clear Screen FIRST
     SSD1306_ClearScreen();
+}
 
+void OLED_DrawChar(uint8_t x, uint8_t page, char ch)
+{
+    uint8_t fontIndex = 13; // Default = Space
 
-    // AFTER clear, reset cursor position
+    // Numbers 0-9
+    if(ch >= '0' && ch <= '9')
+    {
+        fontIndex = ch - '0';
+    }
+
+    // Dot
+    else if(ch == '.')
+    {
+        fontIndex = 10;
+    }
+
+    // C
+    else if(ch == 'C')
+    {
+        fontIndex = 11;
+    }
+
+    // :
+    else if(ch == ':')
+    {
+        fontIndex = 12;
+    }
+
+    // Space
+    else if(ch == ' ')
+    {
+        fontIndex = 13;
+    }
 
     // Set Column Address
     SSD1306_SendCommand(0x21);
-    SSD1306_SendCommand(0x00);
-    SSD1306_SendCommand(0x7F);
+    SSD1306_SendCommand(x);
+    SSD1306_SendCommand(x + 5);
 
     // Set Page Address
     SSD1306_SendCommand(0x22);
-    SSD1306_SendCommand(0x00);
-    SSD1306_SendCommand(0x00);
+    SSD1306_SendCommand(page);
+    SSD1306_SendCommand(page);
 
-
-    // G
-    uint8_t G[5] = {
-        0x7E,
-        0x81,
-        0x91,
-        0x91,
-        0x72
-    };
-
-    // O
-    uint8_t O[5] = {
-        0x7E,
-        0x81,
-        0x81,
-        0x81,
-        0x7E
-    };
-
-    // B
-    uint8_t B[5] = {
-        0xFF,
-        0x91,
-        0x91,
-        0x91,
-        0x6E
-    };
-
-    // I
-    uint8_t I[5] = {
-        0x81,
-        0x81,
-        0xFF,
-        0x81,
-        0x81
-    };
-
-
-    // Draw G
+    // Send bitmap bytes
     for(int i = 0; i < 5; i++)
     {
-        SSD1306_SendData(G[i]);
+        SSD1306_SendData(Font5x7[fontIndex][i]);
     }
 
+    // Space between characters
     SSD1306_SendData(0x00);
+}
 
 
-    // Draw O
-    for(int i = 0; i < 5; i++)
+// Update Display Data (No Blink)
+void SSD1306_Test(void)
+{
+    // Reset cursor position to Page 0, Column 0
+    // This allows us to overwrite existing text without flickering
+
+    // Center X
+    SSD1306_SendCommand(0x21);
+    SSD1306_SendCommand(52); // Start column
+    SSD1306_SendCommand(0x7F); //End column
+
+    // Center Y
+    SSD1306_SendCommand(0x22);
+    SSD1306_SendCommand(3); // Start
+    SSD1306_SendCommand(3); // ENd
+    
+    float temp = getTemp();
+    char tempStr[5] = {0};
+
+    sprintf(tempStr, "%4.1f", temp);
+
+    for (int i = 0; tempStr[i] != '\0' ; i++)
     {
-        SSD1306_SendData(O[i]);
+        OLED_DrawChar(52 + (i * 6), 3, tempStr[i]);
     }
-
-    SSD1306_SendData(0x00);
-
-
-    // Draw B
-    for(int i = 0; i < 5; i++)
-    {
-        SSD1306_SendData(B[i]);
-    }
-
-    SSD1306_SendData(0x00);
-
-
-    // Draw I
-    for(int i = 0; i < 5; i++)
-    {
-        SSD1306_SendData(I[i]);
-    }
-
-    SSD1306_SendData(0x00);
+    OLED_DrawChar(52 + (5 * 6), 3, 'C');
 
     printf("Display Success\n");
+}
+
+void displayTemp(void *param)
+{
+   while(1)
+   {
+    SSD1306_Test();
+    vTaskDelay(pdMS_TO_TICKS(1000));
+   } 
 }

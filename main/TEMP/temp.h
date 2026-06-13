@@ -7,3 +7,5 @@
 
 void DS18B20_Init();
 void readTemp(void *param);
+float getTemp();
+void setTemp(float temp);

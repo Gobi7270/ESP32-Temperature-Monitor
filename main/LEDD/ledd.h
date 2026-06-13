@@ -1,6 +1,8 @@
+#include "uart_app.h"
 #include "driver/i2c_master.h"
 
 
+void SSD1306_Init(void);
 void I2C_Init(void);
 void I2C_Scanner(void);
 void displayTemp(void *param);

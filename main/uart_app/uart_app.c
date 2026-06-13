@@ -73,10 +73,11 @@ void UART_TX_Task(void *param)
 {
     while (1)
     {
-        UART_Write(test_str);
+        //UART_Write(test_str);
         printf("UART TX Task Success\n");
 
         // Delay 1 second
+        printf("UART_TX_Task: %d\n",uxTaskGetStackHighWaterMark(NULL));
         vTaskDelay(1000 / portTICK_PERIOD_MS);
     }
 }
@@ -97,6 +98,8 @@ void UART_RX_Task(void *param)
             printf("%s\n Data Recevied: ", data);
             // UART_Write(data);
         }
-        vTaskDelay(1000 / portTICK_PERIOD_MS);
+        printf("UART_RX_Task: %d\n",uxTaskGetStackHighWaterMark(NULL));
+
+        vTaskDelay(2000 / portTICK_PERIOD_MS);
     }
 }
